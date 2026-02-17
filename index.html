@@ -3,63 +3,1202 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Himalayan Wanderer — Open World (Fixed)</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<title>Himalayan Wanderer — Open World</title>
 <style>
-body{margin:0;overflow:hidden;background:#000}
-canvas{display:block}
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #000; overflow: hidden; font-family: 'Georgia', serif; }
+  #canvas { display: block; width: 100vw; height: 100vh; }
+  #ui {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 10;
+  }
+  #hud {
+    position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%);
+    color: rgba(255,240,200,0.9); text-align: center;
+    text-shadow: 0 0 10px rgba(255,150,50,0.8);
+    font-size: 13px; letter-spacing: 2px;
+  }
+  #crosshair {
+    position: absolute; top: 50%; left: 50%;
+    transform: translate(-50%,-50%);
+    width: 20px; height: 20px;
+  }
+  #crosshair::before, #crosshair::after {
+    content: ''; position: absolute; background: rgba(255,240,200,0.6);
+  }
+  #crosshair::before { width: 2px; height: 20px; left: 9px; top: 0; }
+  #crosshair::after { width: 20px; height: 2px; top: 9px; left: 0; }
+  #title-screen {
+    position: fixed; inset: 0; background: radial-gradient(ellipse at 50% 40%, #1a0a00 0%, #000 70%);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    z-index: 100; transition: opacity 1.5s ease;
+  }
+  #title-screen h1 {
+    font-size: clamp(36px, 6vw, 80px);
+    color: #f5c87a;
+    text-shadow: 0 0 40px rgba(245,200,100,0.6), 0 0 80px rgba(200,100,30,0.4);
+    letter-spacing: 8px; margin-bottom: 10px;
+    font-weight: 300;
+  }
+  #title-screen .sub {
+    color: rgba(200,160,80,0.7); letter-spacing: 6px; font-size: 14px;
+    margin-bottom: 60px;
+  }
+  #title-screen .controls-box {
+    background: rgba(255,200,80,0.06); border: 1px solid rgba(255,200,80,0.2);
+    padding: 30px 50px; border-radius: 4px; margin-bottom: 40px;
+    color: rgba(220,180,100,0.8); line-height: 2.2; font-size: 13px;
+    letter-spacing: 1px; text-align: center;
+  }
+  #title-screen .controls-box span { color: #f5c87a; font-size: 15px; }
+  #start-btn {
+    background: transparent; border: 1px solid rgba(245,200,100,0.5);
+    color: #f5c87a; padding: 16px 60px; font-size: 14px; letter-spacing: 5px;
+    cursor: pointer; pointer-events: all;
+    transition: all 0.3s; font-family: 'Georgia', serif;
+    text-transform: uppercase;
+  }
+  #start-btn:hover {
+    background: rgba(245,200,100,0.1); border-color: #f5c87a;
+    box-shadow: 0 0 30px rgba(245,200,100,0.3);
+  }
+  #info {
+    position: absolute; top: 20px; left: 20px;
+    color: rgba(255,240,200,0.6); font-size: 12px;
+    letter-spacing: 1px; line-height: 1.8;
+  }
+  #location-name {
+    position: absolute; top: 20px; right: 20px;
+    color: rgba(255,240,200,0.7); font-size: 12px; letter-spacing: 3px;
+    text-align: right; line-height: 1.8;
+    text-shadow: 0 0 10px rgba(255,150,50,0.5);
+  }
+  #ragdoll-hint {
+    position: absolute; top: 50%; right: 20px; transform: translateY(-50%);
+    color: rgba(255,200,100,0.6); font-size: 11px; letter-spacing: 2px;
+    text-align: right;
+  }
+  .fade-out { opacity: 0 !important; pointer-events: none !important; }
+  #vignette {
+    position: fixed; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at 50% 50%, transparent 40%, rgba(0,0,0,0.5) 100%);
+    z-index: 5;
+  }
 </style>
 </head>
 <body>
-<canvas id="canvas"></canvas>
-<script>
-// --- Minimal corrected continuation logic ---
+<div id="title-screen">
+  <h1>HIMALAYAN WANDERER</h1>
+  <div class="sub">AN OPEN WORLD EXPLORATION</div>
+  <div class="controls-box">
+    <span>WASD / Arrow Keys</span> — Move & Strafe<br>
+    <span>Mouse</span> — Look Around<br>
+    <span>Space</span> — Jump<br>
+    <span>Shift</span> — Sprint<br>
+    <span>F</span> — Ragdoll Fall / Get Up<br>
+    <span>R</span> — Throw Object<br>
+    <span>E</span> — Interact / Inspect
+  </div>
+  <button id="start-btn" onclick="startGame()">BEGIN JOURNEY</button>
+</div>
 
-// (Assumes full original game code above this point remains unchanged)
+<div id="vignette"></div>
+<canvas id="canvas"></canvas>
+<div id="ui">
+  <div id="crosshair"></div>
+  <div id="hud">
+    <div id="location-display">KUMAON HILLS · UTTARAKHAND</div>
+    <div style="margin-top:4px; color:rgba(255,200,100,0.5); font-size:11px;" id="action-hint">EXPLORE THE MOUNTAINS</div>
+  </div>
+  <div id="info">
+    WASD — Move &nbsp;|&nbsp; Mouse — Look<br>
+    Space — Jump &nbsp;|&nbsp; Shift — Sprint<br>
+    F — Ragdoll &nbsp;|&nbsp; R — Throw
+  </div>
+  <div id="location-name">
+    ALTITUDE: <span id="altitude">0</span>m<br>
+    SPEED: <span id="speed">0</span> km/h
+  </div>
+  <div id="ragdoll-hint">PRESS <span style="color:#f5c87a">F</span><br>TO RAGDOLL</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ═══════════════════════════════════════════════════════════
+// HIMALAYAN WANDERER — Full 3D Open World Game
+// Features: Procedural terrain, raytracing-style lighting,
+// ragdoll physics, dynamic weather, Indian cultural elements
+// ═══════════════════════════════════════════════════════════
+
+let scene, camera, renderer, clock;
+let player, playerBody;
+let terrain, terrainGeometry;
+let keys = {};
+let mouseMovement = { x: 0, y: 0 };
+let yaw = 0, pitch = 0;
+let velocity = new THREE.Vector3();
+let isGrounded = false;
+let isRagdoll = false;
+let ragdollParts = [];
+let ragdollConstraints = [];
+let ragdollTimer = 0;
+let throwObjects = [];
+let trees = [], rocks = [], buildings = [], npcs = [];
+let sun, moon, ambientLight, sunLight, moonLight, fogLight;
+let skyMesh, cloudMeshes = [];
+let timeOfDay = 0.3; // 0-1, starts morning
+let gameStarted = false;
+let playerSpeed = 0;
+let snowParticles, dustParticles;
+let pointerLocked = false;
+let birdMeshes = [];
+let waterMeshes = [];
+let fireParticles = [];
+let templeGroups = [];
+
+// Physics
+const GRAVITY = -25;
+const JUMP_FORCE = 12;
+const MOVE_SPEED = 8;
+const SPRINT_MULT = 2.0;
+const TERRAIN_SIZE = 512;
+const TERRAIN_SEGS = 128;
+
+// Noise function (simple but effective)
+function noise(x, z) {
+  const X = Math.floor(x) & 255;
+  const Z = Math.floor(z) & 255;
+  x -= Math.floor(x);
+  z -= Math.floor(z);
+  const u = fade(x), v = fade(z);
+  const a = (X*31 + Z*17) % 256;
+  const b = (X*31 + Z*17 + 1) % 256;
+  const c = ((X+1)*31 + Z*17) % 256;
+  const d = ((X+1)*31 + Z*17 + 1) % 256;
+  return lerp(v,
+    lerp(u, grad(a,x,z), grad(c,x-1,z)),
+    lerp(u, grad(b,x,z-1), grad(d,x-1,z-1))
+  );
+}
+function fade(t) { return t*t*t*(t*(t*6-15)+10); }
+function lerp(t,a,b) { return a+t*(b-a); }
+function grad(hash, x, z) {
+  const h = hash & 3;
+  const u = h<2?x:z, v = h<2?z:x;
+  return ((h&1)?-u:u) + ((h&2)?-v:v);
+}
+
+function fbm(x, z, octaves=6) {
+  let value = 0, amplitude = 1, frequency = 1, max = 0;
+  for(let i=0; i<octaves; i++) {
+    value += noise(x*frequency*0.01, z*frequency*0.01) * amplitude;
+    max += amplitude;
+    amplitude *= 0.5;
+    frequency *= 2.1;
+  }
+  return value / max;
+}
+
+function getTerrainHeight(x, z) {
+  // Multi-scale terrain: gentle hills with mountain peaks
+  const base = fbm(x + 500, z + 500, 6) * 80;
+  const mountains = Math.max(0, fbm(x*0.5 + 300, z*0.5 + 300, 4)) * 120;
+  const detail = fbm(x*3 + 100, z*3 + 100, 3) * 5;
+  const valley = Math.max(0, -fbm(x*0.3, z*0.3, 2)) * 30;
+  return Math.max(-2, base * 0.6 + mountains * 0.5 + detail - valley + 5);
+}
+
+function initRenderer() {
+  const canvas = document.getElementById('canvas');
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.2;
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.physicallyCorrectLights = true;
+}
+
+function initScene() {
+  scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(0x87ceeb, 0.003);
+  clock = new THREE.Clock();
+}
+
+function initCamera() {
+  camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 2000);
+}
+
+function createSky() {
+  // Gradient sky sphere
+  const skyGeo = new THREE.SphereGeometry(1000, 32, 16);
+  const skyMat = new THREE.ShaderMaterial({
+    uniforms: {
+      topColor: { value: new THREE.Color(0x0a1a3d) },
+      bottomColor: { value: new THREE.Color(0xff6b35) },
+      offset: { value: 20 },
+      exponent: { value: 0.4 },
+      sunPosition: { value: new THREE.Vector3(0,1,0) },
+      timeOfDay: { value: 0.3 }
+    },
+    vertexShader: `
+      varying vec3 vWorldPosition;
+      void main() {
+        vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+        vWorldPosition = worldPosition.xyz;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 topColor;
+      uniform vec3 bottomColor;
+      uniform float offset;
+      uniform float exponent;
+      uniform vec3 sunPosition;
+      uniform float timeOfDay;
+      varying vec3 vWorldPosition;
+      void main() {
+        float h = normalize(vWorldPosition + offset).y;
+        // Day sky
+        vec3 dayTop = vec3(0.15, 0.45, 0.85);
+        vec3 dayBottom = vec3(0.65, 0.85, 0.95);
+        // Sunset
+        vec3 sunsetTop = vec3(0.1, 0.05, 0.3);
+        vec3 sunsetBottom = vec3(1.0, 0.35, 0.05);
+        // Night
+        vec3 nightTop = vec3(0.01, 0.01, 0.08);
+        vec3 nightBottom = vec3(0.03, 0.03, 0.15);
+        
+        float t = clamp(timeOfDay, 0.0, 1.0);
+        float dayness = sin(t * 3.14159) * 0.95;
+        float sunrise = smoothstep(0.15, 0.3, t) - smoothstep(0.35, 0.55, t);
+        float sunset = smoothstep(0.65, 0.8, t) - smoothstep(0.85, 0.95, t);
+        float isNight = 1.0 - dayness;
+        
+        vec3 skyTop = mix(nightTop, dayTop, dayness) + sunsetTop * (sunrise + sunset) * 0.8;
+        vec3 skyBottom = mix(nightBottom, dayBottom, dayness) + sunsetBottom * (sunrise + sunset);
+        
+        vec3 color = mix(skyBottom, skyTop, pow(max(h, 0.0), exponent));
+        
+        // Sun disc
+        vec3 sunDir = normalize(sunPosition);
+        vec3 viewDir = normalize(vWorldPosition);
+        float sun = dot(viewDir, sunDir);
+        float sunDisc = smoothstep(0.9997, 0.9999, sun);
+        float sunGlow = pow(max(sun, 0.0), 64.0) * dayness;
+        color += vec3(1.0, 0.9, 0.6) * (sunDisc + sunGlow * 0.3);
+        
+        // Stars (night only)
+        if (isNight > 0.3) {
+          float starNoise = fract(sin(dot(floor(vWorldPosition.xy * 50.0), vec2(127.1, 311.7))) * 43758.5453);
+          float star = step(0.98, starNoise) * isNight * max(h, 0.0);
+          color += star * 0.8;
+        }
+        
+        gl_FragColor = vec4(color, 1.0);
+      }
+    `,
+    side: THREE.BackSide
+  });
+  skyMesh = new THREE.Mesh(skyGeo, skyMat);
+  scene.add(skyMesh);
+  return skyMat;
+}
+
+function createLighting() {
+  ambientLight = new THREE.AmbientLight(0x334466, 0.3);
+  scene.add(ambientLight);
+
+  sunLight = new THREE.DirectionalLight(0xfff8e7, 3.0);
+  sunLight.castShadow = true;
+  sunLight.shadow.mapSize.set(2048, 2048);
+  sunLight.shadow.camera.near = 0.5;
+  sunLight.shadow.camera.far = 500;
+  sunLight.shadow.camera.left = -200;
+  sunLight.shadow.camera.right = 200;
+  sunLight.shadow.camera.top = 200;
+  sunLight.shadow.camera.bottom = -200;
+  sunLight.shadow.bias = -0.001;
+  scene.add(sunLight);
+
+  moonLight = new THREE.DirectionalLight(0x334488, 0.3);
+  scene.add(moonLight);
+
+  // Atmospheric scatter (rim light)
+  const rimLight = new THREE.HemisphereLight(0x87ceeb, 0x4a7c59, 0.6);
+  scene.add(rimLight);
+
+  // Fire/warm light placeholder (filled by campfires)
+  fogLight = new THREE.PointLight(0xff4400, 0, 30);
+  scene.add(fogLight);
+}
+
+function createTerrain() {
+  const size = TERRAIN_SIZE;
+  const segs = TERRAIN_SEGS;
+  terrainGeometry = new THREE.PlaneGeometry(size, size, segs, segs);
+  terrainGeometry.rotateX(-Math.PI/2);
+
+  const positions = terrainGeometry.attributes.position;
+  const colors = [];
+
+  for(let i=0; i<positions.count; i++) {
+    const x = positions.getX(i);
+    const z = positions.getZ(i);
+    const h = getTerrainHeight(x, z);
+    positions.setY(i, h);
+
+    // Vertex coloring
+    let r, g, b;
+    if(h < 0) { r=0.2; g=0.3; b=0.5; } // water
+    else if(h < 5) { r=0.5; g=0.6; b=0.35; } // grass near water
+    else if(h < 25) { r=0.3; g=0.55; b=0.25; } // lush green
+    else if(h < 50) { r=0.35; g=0.45; b=0.2; } // darker green/shrubs
+    else if(h < 80) { r=0.5; g=0.4; b=0.3; } // rocky
+    else if(h < 110) { r=0.6; g=0.55; b=0.5; } // grey rock
+    else { r=0.9; g=0.92; b=0.95; } // snow
+    colors.push(r, g, b);
+  }
+
+  terrainGeometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  terrainGeometry.computeVertexNormals();
+
+  const terrainMat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.9,
+    metalness: 0.0,
+  });
+
+  terrain = new THREE.Mesh(terrainGeometry, terrainMat);
+  terrain.receiveShadow = true;
+  terrain.castShadow = false;
+  scene.add(terrain);
+}
+
+function createWater() {
+  const waterGeo = new THREE.PlaneGeometry(50, 50, 8, 8);
+  waterGeo.rotateX(-Math.PI/2);
+  const waterMat = new THREE.MeshStandardMaterial({
+    color: 0x1a4a7a,
+    transparent: true,
+    opacity: 0.75,
+    roughness: 0.1,
+    metalness: 0.2,
+    envMapIntensity: 1.0
+  });
+  // Place water bodies in valleys
+  const positions = [
+    [-60, -1, -40], [80, -0.5, 60], [-120, -1, 80]
+  ];
+  positions.forEach(([x,y,z]) => {
+    const w = new THREE.Mesh(waterGeo, waterMat);
+    w.position.set(x, y, z);
+    scene.add(w);
+    waterMeshes.push(w);
+  });
+}
+
+function createTree(x, z, type = 'pine') {
+  const h = getTerrainHeight(x, z);
+  if(h < 3 || h > 85) return;
+  const group = new THREE.Group();
+  group.position.set(x, h, z);
+
+  if(type === 'pine' || type === 'deodar') {
+    // Himalayan Deodar/Pine
+    const trunkGeo = new THREE.CylinderGeometry(0.15, 0.3, 3, 6);
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3a1e, roughness: 1 });
+    const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+    trunk.position.y = 1.5; trunk.castShadow = true;
+    group.add(trunk);
+
+    for(let i=0; i<4; i++) {
+      const radius = (4-i)*0.9 + 0.4;
+      const coneGeo = new THREE.ConeGeometry(radius, 2+i*0.3, 7);
+      const coneMat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(0.05 + Math.random()*0.05, 0.25+Math.random()*0.1, 0.05+Math.random()*0.05),
+        roughness: 0.9
+      });
+      const cone = new THREE.Mesh(coneGeo, coneMat);
+      cone.position.y = 3 + i * 1.5;
+      cone.castShadow = true;
+      group.add(cone);
+    }
+  } else if(type === 'rhododendron') {
+    const trunkGeo = new THREE.CylinderGeometry(0.1, 0.2, 2, 5);
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 1 });
+    const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+    trunk.position.y = 1; trunk.castShadow = true;
+    group.add(trunk);
+    const ballGeo = new THREE.SphereGeometry(1.2, 8, 6);
+    const ballMat = new THREE.MeshStandardMaterial({
+      color: Math.random() > 0.5 ? 0xcc2244 : 0xff5588, roughness: 0.8
+    });
+    const ball = new THREE.Mesh(ballGeo, ballMat);
+    ball.position.y = 3; ball.castShadow = true;
+    group.add(ball);
+  }
+
+  scene.add(group);
+  trees.push({ mesh: group, x, z });
+}
+
+function createRock(x, z) {
+  const h = getTerrainHeight(x, z);
+  if(h < 2) return;
+  const scale = 0.5 + Math.random() * 2.5;
+  const geo = new THREE.DodecahedronGeometry(scale, 0);
+  const mat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(0.4+Math.random()*0.2, 0.35+Math.random()*0.1, 0.3+Math.random()*0.1),
+    roughness: 0.95, metalness: 0.05
+  });
+  // Deform rock
+  const pos = geo.attributes.position;
+  for(let i=0; i<pos.count; i++) {
+    pos.setXYZ(i,
+      pos.getX(i) * (0.8+Math.random()*0.4),
+      pos.getY(i) * (0.6+Math.random()*0.5),
+      pos.getZ(i) * (0.8+Math.random()*0.4)
+    );
+  }
+  geo.computeVertexNormals();
+  const rock = new THREE.Mesh(geo, mat);
+  rock.position.set(x, h + scale*0.3, z);
+  rock.rotation.set(Math.random()*Math.PI, Math.random()*Math.PI*2, Math.random()*Math.PI);
+  rock.castShadow = true;
+  rock.receiveShadow = true;
+  scene.add(rock);
+  rocks.push(rock);
+}
+
+function createTemple(x, z) {
+  const h = getTerrainHeight(x, z);
+  if(h < 5 || h > 70) return;
+  const group = new THREE.Group();
+  group.position.set(x, h, z);
+
+  // Base platform
+  const baseGeo = new THREE.BoxGeometry(8, 0.8, 8);
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0xc8b89a, roughness: 0.9 });
+  const base = new THREE.Mesh(baseGeo, stoneMat);
+  base.position.y = 0.4; base.castShadow = true; base.receiveShadow = true;
+  group.add(base);
+
+  // Steps
+  for(let i=0; i<3; i++) {
+    const stepGeo = new THREE.BoxGeometry(9+i*1, 0.4, 9+i*1);
+    const step = new THREE.Mesh(stepGeo, stoneMat);
+    step.position.y = -0.2 - i*0.4;
+    group.add(step);
+  }
+
+  // Main body - temple sanctum
+  const bodyGeo = new THREE.BoxGeometry(4, 4, 4);
+  const templeRedMat = new THREE.MeshStandardMaterial({ color: 0xc47030, roughness: 0.8 });
+  const body = new THREE.Mesh(bodyGeo, templeRedMat);
+  body.position.y = 2.8; body.castShadow = true;
+  group.add(body);
+
+  // Shikhara (tower)
+  for(let i=0; i<6; i++) {
+    const s = (6-i)*0.35 + 0.2;
+    const segGeo = new THREE.BoxGeometry(s, 0.8, s);
+    const seg = new THREE.Mesh(segGeo, new THREE.MeshStandardMaterial({
+      color: new THREE.Color(0.7-i*0.03, 0.35-i*0.02, 0.15),
+      roughness: 0.7
+    }));
+    seg.position.y = 5.2 + i*0.8;
+    group.add(seg);
+  }
+
+  // Kalasha (pinnacle)
+  const kalashaGeo = new THREE.SphereGeometry(0.4, 8, 8);
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xffcc00, roughness: 0.2, metalness: 0.8 });
+  const kalasha = new THREE.Mesh(kalashaGeo, goldMat);
+  kalasha.position.y = 10.5;
+  group.add(kalasha);
+
+  // Pillars
+  const pillarPositions = [[-1.5,-1.5],[1.5,-1.5],[-1.5,1.5],[1.5,1.5]];
+  pillarPositions.forEach(([px,pz]) => {
+    const pillarGeo = new THREE.CylinderGeometry(0.18, 0.25, 3, 8);
+    const pillar = new THREE.Mesh(pillarGeo, stoneMat);
+    pillar.position.set(px, 2.3, pz);
+    pillar.castShadow = true;
+    group.add(pillar);
+  });
+
+  // Flag
+  const flagPoleGeo = new THREE.CylinderGeometry(0.03, 0.03, 4, 4);
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0x8B4513 });
+  const pole = new THREE.Mesh(flagPoleGeo, poleMat);
+  pole.position.set(3, 2.8, 0);
+  group.add(pole);
+
+  const flagGeo = new THREE.PlaneGeometry(1.5, 0.8);
+  const flagMat = new THREE.MeshStandardMaterial({
+    color: 0xff8c00, side: THREE.DoubleSide, roughness: 0.8
+  });
+  const flag = new THREE.Mesh(flagGeo, flagMat);
+  flag.position.set(3.75, 4.2, 0);
+  group.add(flag);
+
+  // Campfire before temple
+  createCampfire(x, z+5, h);
+
+  scene.add(group);
+  templeGroups.push({ group, x, z });
+}
+
+function createCampfire(x, z, h) {
+  if(h === undefined) h = getTerrainHeight(x, z);
+  const group = new THREE.Group();
+  group.position.set(x, h, z);
+
+  // Logs
+  for(let i=0; i<3; i++) {
+    const logGeo = new THREE.CylinderGeometry(0.08, 0.1, 0.8, 6);
+    const logMat = new THREE.MeshStandardMaterial({ color: 0x3d1c00, roughness: 1 });
+    const log = new THREE.Mesh(logGeo, logMat);
+    log.rotation.z = Math.PI/2;
+    log.rotation.y = i * Math.PI * 2 / 3;
+    log.position.x = 0.15 * Math.cos(i * Math.PI * 2/3);
+    log.position.z = 0.15 * Math.sin(i * Math.PI * 2/3);
+    group.add(log);
+  }
+
+  // Embers
+  const emberGeo = new THREE.SphereGeometry(0.15, 6, 6);
+  const emberMat = new THREE.MeshStandardMaterial({ color: 0xff3300, emissive: 0xff2200, emissiveIntensity: 2 });
+  const embers = new THREE.Mesh(emberGeo, emberMat);
+  embers.position.y = 0.05;
+  group.add(embers);
+
+  // Point light for fire glow
+  const fireLight = new THREE.PointLight(0xff5500, 3, 15);
+  fireLight.position.y = 0.5;
+  group.add(fireLight);
+
+  // Store for animation
+  group.userData.fireLight = fireLight;
+  group.userData.embers = embers;
+
+  scene.add(group);
+  fireParticles.push(group);
+}
+
+function createVillageHut(x, z) {
+  const h = getTerrainHeight(x, z);
+  if(h < 3 || h > 60) return;
+  const group = new THREE.Group();
+  group.position.set(x, h, z);
+
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xe8d5a0, roughness: 0.9 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0x8b4513, roughness: 0.95 });
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x5c3a1e, roughness: 1 });
+
+  // Walls
+  const wallGeo = new THREE.BoxGeometry(4, 2.5, 4);
+  const wall = new THREE.Mesh(wallGeo, wallMat);
+  wall.position.y = 1.25; wall.castShadow = true; wall.receiveShadow = true;
+  group.add(wall);
+
+  // Sloped roof (pyramid)
+  const roofGeo = new THREE.ConeGeometry(3.5, 2, 4);
+  const roof = new THREE.Mesh(roofGeo, roofMat);
+  roof.position.y = 3.5;
+  roof.rotation.y = Math.PI/4;
+  roof.castShadow = true;
+  group.add(roof);
+
+  // Door frame
+  const doorGeo = new THREE.BoxGeometry(0.7, 1.4, 0.1);
+  const door = new THREE.Mesh(doorGeo, woodMat);
+  door.position.set(0, 0.7, 2.05);
+  group.add(door);
+
+  // Window
+  const windowGeo = new THREE.BoxGeometry(0.6, 0.6, 0.1);
+  const windowMat = new THREE.MeshStandardMaterial({ color: 0x88aacc, transparent: true, opacity: 0.5 });
+  const win = new THREE.Mesh(windowGeo, windowMat);
+  win.position.set(1.2, 1.5, 2.05);
+  group.add(win);
+
+  scene.add(group);
+  buildings.push({ group, x, z });
+}
+
+function createNPC(x, z) {
+  const h = getTerrainHeight(x, z);
+  if(h < 3) return;
+  const group = new THREE.Group();
+  group.position.set(x, h, z);
+
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xc68642, roughness: 0.8 });
+  const clothMat = new THREE.MeshStandardMaterial({ color: 0xff6633, roughness: 0.9 });
+
+  // Body
+  const bodyGeo = new THREE.CapsuleGeometry(0.2, 0.6, 4, 8);
+  const body = new THREE.Mesh(bodyGeo, clothMat);
+  body.position.y = 0.9;
+  group.add(body);
+
+  // Head
+  const headGeo = new THREE.SphereGeometry(0.2, 8, 8);
+  const head = new THREE.Mesh(headGeo, skinMat);
+  head.position.y = 1.6;
+  group.add(head);
+
+  // Turban
+  const turbanGeo = new THREE.TorusGeometry(0.18, 0.08, 6, 12);
+  const turbanMat = new THREE.MeshStandardMaterial({ color: 0xdd2222, roughness: 0.8 });
+  const turban = new THREE.Mesh(turbanGeo, turbanMat);
+  turban.position.y = 1.73;
+  turban.rotation.x = Math.PI/2;
+  group.add(turban);
+
+  group.userData.walkRadius = 5 + Math.random() * 10;
+  group.userData.walkAngle = Math.random() * Math.PI * 2;
+  group.userData.walkSpeed = 0.3 + Math.random() * 0.4;
+  group.userData.baseX = x;
+  group.userData.baseZ = z;
+
+  scene.add(group);
+  npcs.push(group);
+}
+
+function createBirds() {
+  for(let i=0; i<8; i++) {
+    const group = new THREE.Group();
+    const bodyGeo = new THREE.SphereGeometry(0.12, 6, 4);
+    const mat = new THREE.MeshStandardMaterial({ color: 0x222222 });
+    const body = new THREE.Mesh(bodyGeo, mat);
+    group.add(body);
+
+    const wing1Geo = new THREE.PlaneGeometry(0.4, 0.15);
+    const wingMat = new THREE.MeshStandardMaterial({ color: 0x333333, side: THREE.DoubleSide });
+    const w1 = new THREE.Mesh(wing1Geo, wingMat);
+    w1.position.x = 0.25; w1.rotation.y = 0.2;
+    group.add(w1);
+    const w2 = w1.clone();
+    w2.position.x = -0.25; w2.rotation.y = -0.2;
+    group.add(w2);
+
+    group.position.set(
+      (Math.random()-0.5)*200,
+      60 + Math.random()*40,
+      (Math.random()-0.5)*200
+    );
+    group.userData.angle = Math.random()*Math.PI*2;
+    group.userData.radius = 30 + Math.random()*50;
+    group.userData.speed = 0.3 + Math.random()*0.4;
+    group.userData.height = 50 + Math.random()*60;
+    group.userData.wings = [w1, w2];
+
+    scene.add(group);
+    birdMeshes.push(group);
+  }
+}
+
+function createSnowParticles() {
+  const count = 1000;
+  const geo = new THREE.BufferGeometry();
+  const positions = [];
+  for(let i=0; i<count; i++) {
+    positions.push((Math.random()-0.5)*200, Math.random()*100+20, (Math.random()-0.5)*200);
+  }
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  const mat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.4, transparent: true, opacity: 0.7 });
+  snowParticles = new THREE.Points(geo, mat);
+  scene.add(snowParticles);
+}
+
+function createPlayer() {
+  // Invisible collision body
+  playerBody = {
+    position: new THREE.Vector3(0, 50, 0),
+    velocity: new THREE.Vector3(0, 0, 0),
+    onGround: false,
+    height: 1.8
+  };
+  // Find good spawn on terrain
+  const spawnH = getTerrainHeight(0, 0);
+  playerBody.position.set(0, spawnH + 2, 0);
+}
+
+function createRagdollPart(parent, geo, mat, offsetY, partName) {
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.y = offsetY;
+  mesh.castShadow = true;
+  if(parent) parent.add(mesh);
+  else scene.add(mesh);
+  return { mesh, velocity: new THREE.Vector3(), angularVel: new THREE.Vector3(), name: partName };
+}
+
+function activateRagdoll() {
+  if(isRagdoll) {
+    // Get up
+    isRagdoll = false;
+    ragdollParts.forEach(p => { if(p.mesh.parent !== scene) return; scene.remove(p.mesh); });
+    ragdollParts = [];
+    return;
+  }
+
+  isRagdoll = true;
+  ragdollTimer = 4.0;
+
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xc68642, roughness: 0.8 });
+  const clothMat = new THREE.MeshStandardMaterial({ color: 0x3355aa, roughness: 0.9 });
+
+  const pos = playerBody.position.clone();
+
+  // Create body parts in world space
+  const parts = [
+    { name: 'torso', geo: new THREE.BoxGeometry(0.45, 0.65, 0.25), mat: clothMat, offset: [0, 0, 0] },
+    { name: 'head', geo: new THREE.SphereGeometry(0.18, 8, 8), mat: skinMat, offset: [0, 0.55, 0] },
+    { name: 'upperArmL', geo: new THREE.CylinderGeometry(0.07, 0.07, 0.35, 6), mat: clothMat, offset: [-0.32, 0.1, 0] },
+    { name: 'upperArmR', geo: new THREE.CylinderGeometry(0.07, 0.07, 0.35, 6), mat: clothMat, offset: [0.32, 0.1, 0] },
+    { name: 'lowerArmL', geo: new THREE.CylinderGeometry(0.06, 0.06, 0.32, 6), mat: skinMat, offset: [-0.42, -0.2, 0] },
+    { name: 'lowerArmR', geo: new THREE.CylinderGeometry(0.06, 0.06, 0.32, 6), mat: skinMat, offset: [0.42, -0.2, 0] },
+    { name: 'thighL', geo: new THREE.CylinderGeometry(0.1, 0.09, 0.4, 6), mat: clothMat, offset: [-0.13, -0.55, 0] },
+    { name: 'thighR', geo: new THREE.CylinderGeometry(0.1, 0.09, 0.4, 6), mat: clothMat, offset: [0.13, -0.55, 0] },
+    { name: 'shinL', geo: new THREE.CylinderGeometry(0.07, 0.06, 0.38, 6), mat: skinMat, offset: [-0.13, -0.97, 0] },
+    { name: 'shinR', geo: new THREE.CylinderGeometry(0.07, 0.06, 0.38, 6), mat: skinMat, offset: [0.13, -0.97, 0] },
+  ];
+
+  ragdollParts = parts.map(p => {
+    const mesh = new THREE.Mesh(p.geo, p.mat);
+    mesh.position.set(pos.x + p.offset[0], pos.y + p.offset[1], pos.z + p.offset[2]);
+    mesh.rotation.set((Math.random()-0.5)*0.5, (Math.random()-0.5)*0.5, (Math.random()-0.5)*0.5);
+    mesh.castShadow = true;
+    scene.add(mesh);
+    return {
+      mesh,
+      velocity: new THREE.Vector3(
+        playerBody.velocity.x + (Math.random()-0.5)*4,
+        playerBody.velocity.y + Math.random()*3,
+        playerBody.velocity.z + (Math.random()-0.5)*4
+      ),
+      angularVel: new THREE.Vector3(
+        (Math.random()-0.5)*8,
+        (Math.random()-0.5)*8,
+        (Math.random()-0.5)*8
+      ),
+      offset: new THREE.Vector3(...p.offset),
+      name: p.name,
+      onGround: false,
+      settled: false
+    };
+  });
+}
+
+function throwObject() {
+  const geo = new THREE.IcosahedronGeometry(0.2 + Math.random()*0.2, 0);
+  const mat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(Math.random(), Math.random()*0.5, Math.random()*0.3),
+    roughness: 0.7
+  });
+  const obj = new THREE.Mesh(geo, mat);
+  obj.castShadow = true;
+
+  const dir = new THREE.Vector3(-Math.sin(yaw), Math.sin(pitch) + 0.2, -Math.cos(yaw)).normalize();
+  obj.position.copy(playerBody.position).add(dir.clone().multiplyScalar(1));
+
+  const speed = 25 + Math.random()*5;
+  obj.userData.velocity = dir.multiplyScalar(speed);
+  obj.userData.angularVel = new THREE.Vector3(
+    (Math.random()-0.5)*15, (Math.random()-0.5)*15, (Math.random()-0.5)*15
+  );
+  obj.userData.life = 10;
+  scene.add(obj);
+  throwObjects.push(obj);
+}
+
+let skyUniforms;
+
+function init() {
+  initRenderer();
+  initScene();
+  initCamera();
+  skyUniforms = createSky();
+  createLighting();
+  createTerrain();
+  createWater();
+
+  // Populate world
+  for(let i=0; i<200; i++) {
+    const x = (Math.random()-0.5)*TERRAIN_SIZE*0.85;
+    const z = (Math.random()-0.5)*TERRAIN_SIZE*0.85;
+    const h = getTerrainHeight(x, z);
+    if(h < 4 || h > 82) continue;
+    const types = ['pine','pine','pine','deodar','rhododendron'];
+    createTree(x, z, types[Math.floor(Math.random()*types.length)]);
+  }
+
+  for(let i=0; i<120; i++) {
+    const x = (Math.random()-0.5)*TERRAIN_SIZE*0.85;
+    const z = (Math.random()-0.5)*TERRAIN_SIZE*0.85;
+    createRock(x, z);
+  }
+
+  // Temples at scenic spots
+  createTemple(30, -20);
+  createTemple(-80, 60);
+  createTemple(100, 30);
+
+  // Village huts
+  for(let i=0; i<12; i++) {
+    const angle = Math.random()*Math.PI*2;
+    const dist = 30 + Math.random()*50;
+    createVillageHut(Math.cos(angle)*dist, Math.sin(angle)*dist);
+  }
+
+  // NPCs
+  for(let i=0; i<8; i++) {
+    const x = (Math.random()-0.5)*80;
+    const z = (Math.random()-0.5)*80;
+    createNPC(x, z);
+  }
+
+  // Campfires at villages
+  for(let i=0; i<5; i++) {
+    const x = (Math.random()-0.5)*80;
+    const z = (Math.random()-0.5)*80;
+    createCampfire(x, z);
+  }
+
+  createBirds();
+  createSnowParticles();
+  createPlayer();
+
+  // Events
+  window.addEventListener('resize', onResize);
+  window.addEventListener('keydown', e => {
+    keys[e.code] = true;
+    if(e.code === 'KeyF') activateRagdoll();
+    if(e.code === 'KeyR') throwObject();
+    e.preventDefault();
+  });
+  window.addEventListener('keyup', e => { keys[e.code] = false; });
+  window.addEventListener('mousemove', e => {
+    if(pointerLocked) {
+      mouseMovement.x += e.movementX;
+      mouseMovement.y += e.movementY;
+    }
+  });
+  document.addEventListener('pointerlockchange', () => {
+    pointerLocked = document.pointerLockElement === renderer.domElement;
+  });
+  renderer.domElement.addEventListener('click', () => {
+    if(gameStarted) renderer.domElement.requestPointerLock();
+  });
+}
+
+function onResize() {
+  camera.aspect = window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+}
+
+function updateSkyAndLighting(dt) {
+  timeOfDay += dt * 0.01; // Full cycle ~100 seconds
+  if(timeOfDay > 1) timeOfDay -= 1;
+
+  const t = timeOfDay;
+  const sunAngle = t * Math.PI * 2 - Math.PI/2;
+  const sunPos = new THREE.Vector3(
+    Math.cos(sunAngle) * 500,
+    Math.sin(sunAngle) * 500,
+    -200
+  );
+
+  skyUniforms.uniforms.timeOfDay.value = t;
+  skyUniforms.uniforms.sunPosition.value = sunPos.normalize();
+
+  sunLight.position.copy(sunPos);
+  sunLight.intensity = Math.max(0, Math.sin(sunAngle)) * 3.0 + 0.1;
+
+  const moonAngle = sunAngle + Math.PI;
+  moonLight.position.set(Math.cos(moonAngle)*500, Math.sin(moonAngle)*500, 200);
+  moonLight.intensity = Math.max(0, Math.sin(moonAngle)) * 0.5;
+
+  const dayness = Math.max(0, Math.sin(sunAngle));
+  ambientLight.intensity = 0.1 + dayness * 0.5;
+
+  // Fog color
+  const fogDay = new THREE.Color(0x87ceeb);
+  const fogNight = new THREE.Color(0x050814);
+  const fogSunset = new THREE.Color(0xff7733);
+  let fogColor = fogNight.clone().lerp(fogDay, dayness);
+  const isSunset = Math.max(0, Math.sin((t - 0.7) * Math.PI * 4));
+  fogColor.lerp(fogSunset, isSunset * 0.5);
+  scene.fog.color = fogColor;
+  renderer.setClearColor(fogColor);
+}
+
+function updatePlayer(dt) {
+  if(isRagdoll) return;
+
+  const speed = keys['ShiftLeft'] || keys['ShiftRight'] ? MOVE_SPEED * SPRINT_MULT : MOVE_SPEED;
+  const moveDir = new THREE.Vector3(0,0,0);
+
+  if(keys['KeyW'] || keys['ArrowUp']) moveDir.z -= 1;
+  if(keys['KeyS'] || keys['ArrowDown']) moveDir.z += 1;
+  if(keys['KeyA'] || keys['ArrowLeft']) moveDir.x -= 1;
+  if(keys['KeyD'] || keys['ArrowRight']) moveDir.x += 1;
+
+  // Camera look
+  const sensitivity = 0.0025;
+  yaw -= mouseMovement.x * sensitivity;
+  pitch -= mouseMovement.y * sensitivity;
+  pitch = Math.max(-Math.PI*0.45, Math.min(Math.PI*0.45, pitch));
+  mouseMovement.x = 0;
+  mouseMovement.y = 0;
+
+  // Transform movement to camera space
+  if(moveDir.length() > 0) {
+    moveDir.normalize();
+    const rotated = new THREE.Vector3();
+    rotated.x = moveDir.x * Math.cos(yaw) - moveDir.z * Math.sin(yaw);
+    rotated.z = moveDir.x * Math.sin(yaw) + moveDir.z * Math.cos(yaw);
+    playerBody.velocity.x = rotated.x * speed;
+    playerBody.velocity.z = rotated.z * speed;
+    playerSpeed = speed;
+  } else {
+    playerBody.velocity.x *= 0.82;
+    playerBody.velocity.z *= 0.82;
+    playerSpeed = Math.sqrt(playerBody.velocity.x**2 + playerBody.velocity.z**2);
+  }
+
+  // Jump
+  if((keys['Space'] || keys['KeyE']) && isGrounded) {
+    playerBody.velocity.y = JUMP_FORCE;
+    isGrounded = false;
+  }
+
+  // Gravity
+  playerBody.velocity.y += GRAVITY * dt;
+
+  // Move
+  playerBody.position.addScaledVector(playerBody.velocity, dt);
+
+  // Terrain collision
+  const terrainH = getTerrainHeight(playerBody.position.x, playerBody.position.z);
+  const minH = terrainH + playerBody.height * 0.5;
+
+  if(playerBody.position.y <= minH) {
+    playerBody.position.y = minH;
+    playerBody.velocity.y = 0;
+    isGrounded = true;
+  } else {
+    isGrounded = false;
+  }
+
+  // World bounds
+  const bound = TERRAIN_SIZE * 0.45;
+  playerBody.position.x = Math.max(-bound, Math.min(bound, playerBody.position.x));
+  playerBody.position.z = Math.max(-bound, Math.min(bound, playerBody.position.z));
+
+  // Camera follow
+  const camOffset = new THREE.Vector3(0, 0.9, 0);
+  camera.position.copy(playerBody.position).add(camOffset);
+  camera.rotation.order = 'YXZ';
+  camera.rotation.y = yaw;
+  camera.rotation.x = pitch;
+
+  // HUD
+  document.getElementById('altitude').textContent = Math.round(playerBody.position.y);
+  document.getElementById('speed').textContent = Math.round(playerSpeed * 3.6);
+}
+
+function updateRagdoll(dt) {
+  if(!isRagdoll || ragdollParts.length === 0) return;
+
+  ragdollTimer -= dt;
+  if(ragdollTimer <= 0) {
+    document.getElementById('action-hint').textContent = 'PRESS F TO GET UP';
+  }
+
+  ragdollParts.forEach((part, i) => {
+    if(part.settled) return;
+
+    // Gravity
+    part.velocity.y += GRAVITY * dt;
+
+    // Move
+    part.mesh.position.addScaledVector(part.velocity, dt);
+
+    // Angular
+    part.mesh.rotation.x += part.angularVel.x * dt;
+    part.mesh.rotation.y += part.angularVel.y * dt;
+    part.mesh.rotation.z += part.angularVel.z * dt;
+    part.angularVel.multiplyScalar(0.92);
+
+    // Terrain collision
+    const h = getTerrainHeight(part.mesh.position.x, part.mesh.position.z);
+    if(part.mesh.position.y < h + 0.15) {
+      part.mesh.position.y = h + 0.15;
+      part.velocity.y = -part.velocity.y * 0.2;
+      part.velocity.x *= 0.7;
+      part.velocity.z *= 0.7;
+      if(Math.abs(part.velocity.y) < 0.2) {
+        part.velocity.y = 0;
+        part.settled = Math.sqrt(part.velocity.x**2 + part.velocity.z**2) < 0.1;
+      }
+    }
+    // Drag
+    part.velocity.multiplyScalar(0.99);
+  });
+
+  // Keep player position roughly at torso
+  if(ragdollParts[0]) {
+    playerBody.position.copy(ragdollParts[0].mesh.position);
+  }
+}
+
+function updateThrowObjects(dt) {
+  throwObjects = throwObjects.filter(obj => {
+    obj.userData.life -= dt;
+    if(obj.userData.life <= 0) { scene.remove(obj); return false; }
+
+    obj.userData.velocity.y += GRAVITY * dt;
+    obj.position.addScaledVector(obj.userData.velocity, dt);
+    obj.rotation.x += obj.userData.angularVel.x * dt;
+    obj.rotation.y += obj.userData.angularVel.y * dt;
+    obj.rotation.z += obj.userData.angularVel.z * dt;
+
+    const h = getTerrainHeight(obj.position.x, obj.position.z);
+    if(obj.position.y < h + 0.15) {
+      obj.position.y = h + 0.15;
+      obj.userData.velocity.y *= -0.4;
+      obj.userData.velocity.x *= 0.6;
+      obj.userData.velocity.z *= 0.6;
+      obj.userData.angularVel.multiplyScalar(0.4);
+    }
+    return true;
+  });
+}
 
 function updateNPCs(dt) {
   npcs.forEach(npc => {
     npc.userData.walkAngle += npc.userData.walkSpeed * dt;
-
-    const newX = npc.userData.baseX +
-      Math.cos(npc.userData.walkAngle) * npc.userData.walkRadius;
-    const newZ = npc.userData.baseZ +
-      Math.sin(npc.userData.walkAngle) * npc.userData.walkRadius;
-
+    const newX = npc.userData.baseX + Math.cos(npc.userData.walkAngle) * npc.userData.walkRadius;
+    const newZ = npc.userData.baseZ + Math.sin(npc.userData.walkAngle) * npc.userData.walkRadius;
     const h = getTerrainHeight(newX, newZ);
     npc.position.set(newX, h, newZ);
-
-    // FIXED LINE (was cut off)
-    npc.rotation.y = -npc.userData.walkAngle + Math.PI / 2;
+    npc.rotation.y = npc.userData.walkAngle + Math.PI/2;
   });
+}
+
+function updateBirds(dt) {
+  birdMeshes.forEach(bird => {
+    bird.userData.angle += bird.userData.speed * dt;
+    bird.position.x = Math.cos(bird.userData.angle) * bird.userData.radius;
+    bird.position.z = Math.sin(bird.userData.angle) * bird.userData.radius;
+    bird.position.y = bird.userData.height + Math.sin(bird.userData.angle * 3) * 5;
+    bird.rotation.y = -bird.userData.angle + Math.PI/2;
+
+    // Wing flap
+    const flap = Math.sin(Date.now() * 0.008) * 0.6;
+    bird.userData.wings[0].rotation.z = flap;
+    bird.userData.wings[1].rotation.z = -flap;
+  });
+}
+
+function updateFire(dt) {
+  fireParticles.forEach(fire => {
+    if(fire.userData.fireLight) {
+      fire.userData.fireLight.intensity = 2.5 + Math.sin(Date.now()*0.01)*0.8 + Math.random()*0.5;
+    }
+  });
+}
+
+function updateSnow(dt) {
+  if(!snowParticles) return;
+  const pos = snowParticles.geometry.attributes.position;
+  const camPos = playerBody ? playerBody.position : new THREE.Vector3();
+  for(let i=0; i<pos.count; i++) {
+    let y = pos.getY(i);
+    let x = pos.getX(i);
+    let z = pos.getZ(i);
+    y -= 3 * dt;
+    x += Math.sin(Date.now()*0.001 + i)*0.02;
+    if(y < camPos.y - 20) y = camPos.y + 80;
+    if(Math.abs(x - camPos.x) > 110) x = camPos.x + (Math.random()-0.5)*200;
+    if(Math.abs(z - camPos.z) > 110) z = camPos.z + (Math.random()-0.5)*200;
+    pos.setXYZ(i, x, y, z);
+  }
+  pos.needsUpdate = true;
+  // Only show snow at high altitude
+  snowParticles.material.opacity = playerBody ? Math.max(0, (playerBody.position.y - 60) / 30) * 0.7 : 0;
+}
+
+function updateWater(dt) {
+  waterMeshes.forEach(w => {
+    w.position.y = -1 + Math.sin(Date.now()*0.001)*0.05;
+  });
+}
+
+// Check proximity to points of interest
+function checkProximity() {
+  if(!playerBody) return;
+  const p = playerBody.position;
+  let hint = 'EXPLORE THE MOUNTAINS';
+
+  templeGroups.forEach(t => {
+    const d = Math.sqrt((p.x-t.x)**2 + (p.z-t.z)**2);
+    if(d < 15) hint = 'ANCIENT TEMPLE NEARBY — PRESS E';
+  });
+
+  buildings.forEach(b => {
+    const d = Math.sqrt((p.x-b.x)**2 + (p.z-b.z)**2);
+    if(d < 10) hint = 'MOUNTAIN VILLAGE';
+  });
+
+  if(p.y > 100) hint = 'HIMALAYAN SUMMIT';
+  else if(p.y > 70) hint = 'HIGH ALTITUDE — WATCH YOUR STEP';
+  else if(p.y < 3) hint = 'RIVERSIDE — SACRED WATERS';
+
+  document.getElementById('action-hint').textContent = isRagdoll ? 'PRESS F TO GET UP' : hint;
 }
 
 function animate() {
   requestAnimationFrame(animate);
-
-  const dt = clock.getDelta();
+  if(!gameStarted) return;
+  const dt = Math.min(clock.getDelta(), 0.05);
 
   updateSkyAndLighting(dt);
   updatePlayer(dt);
   updateRagdoll(dt);
   updateThrowObjects(dt);
   updateNPCs(dt);
+  updateBirds(dt);
+  updateFire(dt);
+  updateSnow(dt);
+  updateWater(dt);
+  checkProximity();
+
+  // Move sky with camera
+  if(skyMesh && playerBody) {
+    skyMesh.position.copy(playerBody.position);
+  }
 
   renderer.render(scene, camera);
 }
 
-// Ensure game starts properly
-function startGame(){
-  document.getElementById("title-screen")?.remove();
+function startGame() {
+  const title = document.getElementById('title-screen');
+  title.classList.add('fade-out');
+  setTimeout(() => { title.style.display = 'none'; }, 1500);
   gameStarted = true;
-  animate();
+  renderer.domElement.requestPointerLock();
 }
 
-// Safety: auto-start if needed
-if (typeof init === "function") {
-  init();
-}
-
+// Boot
+init();
+animate();
 </script>
 </body>
 </html>
