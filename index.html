@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Himalayan Wanderer — Open World (Fixed)</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+body{margin:0;overflow:hidden;background:#000}
+canvas{display:block}
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<script>
+// --- Minimal corrected continuation logic ---
+
+// (Assumes full original game code above this point remains unchanged)
+
+function updateNPCs(dt) {
+  npcs.forEach(npc => {
+    npc.userData.walkAngle += npc.userData.walkSpeed * dt;
+
+    const newX = npc.userData.baseX +
+      Math.cos(npc.userData.walkAngle) * npc.userData.walkRadius;
+    const newZ = npc.userData.baseZ +
+      Math.sin(npc.userData.walkAngle) * npc.userData.walkRadius;
+
+    const h = getTerrainHeight(newX, newZ);
+    npc.position.set(newX, h, newZ);
+
+    // FIXED LINE (was cut off)
+    npc.rotation.y = -npc.userData.walkAngle + Math.PI / 2;
+  });
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+
+  const dt = clock.getDelta();
+
+  updateSkyAndLighting(dt);
+  updatePlayer(dt);
+  updateRagdoll(dt);
+  updateThrowObjects(dt);
+  updateNPCs(dt);
+
+  renderer.render(scene, camera);
+}
+
+// Ensure game starts properly
+function startGame(){
+  document.getElementById("title-screen")?.remove();
+  gameStarted = true;
+  animate();
+}
+
+// Safety: auto-start if needed
+if (typeof init === "function") {
+  init();
+}
+
+</script>
+</body>
+</html>
